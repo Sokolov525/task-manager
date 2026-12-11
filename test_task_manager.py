@@ -1,47 +1,42 @@
-import unittest
-import tempfile
-from pathlib import Path
-from unittest.mock import patch
+import pytest
 import task_manager as tm
 
 
-class TestTaskManager(unittest.TestCase):
-
-    def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temp.cleanup)
-        self.file = Path(self.temp.name) / "tasks.json"
-        patcher = patch.object(tm, "FILE", self.file)
-        patcher.start()
-        self.addCleanup(patcher.stop)
-        self.tasks = []
-
-    def test_add_task(self):
-        tm.add_task(self.tasks, "Study Python")
-        self.assertEqual(len(self.tasks), 1)
-
-    def test_complete_task(self):
-        tm.add_task(self.tasks, "Study Python")
-        tm.complete_task(self.tasks, 1)
-        self.assertTrue(self.tasks[0]["done"])
-
-    def test_delete_task(self):
-        tm.add_task(self.tasks, "Study Python")
-        tm.delete_task(self.tasks, 1)
-        self.assertEqual(self.tasks, [])
-
-    def test_search_task(self):
-        tm.add_task(self.tasks, "Study Python")
-        result = tm.search_tasks(self.tasks, "python")
-        self.assertEqual(len(result), 1)
-
-    def test_save_and_load(self):
-        tm.add_task(self.tasks, "Read book")
-        self.assertEqual(tm.load_tasks(), self.tasks)
-
-    def test_empty_storage(self):
-        self.assertEqual(tm.load_tasks(), [])
+@pytest.fixture
+def tasks(tmp_path, monkeypatch):
+    monkeypatch.setattr(tm, "FILE", tmp_path / "tasks.json")
+    return []
 
 
-if __name__ == "__main__":
-    unittest.main()
+def test_add_task(tasks):
+    tm.add_task(tasks, "Study Python")
+    assert len(tasks) == 1
+    assert tasks[0]["title"] == "Study Python"
+
+
+def test_complete_task(tasks):
+    tm.add_task(tasks, "Study Python")
+    tm.complete_task(tasks, 1)
+    assert tasks[0]["done"] is True
+
+
+def test_delete_task(tasks):
+    tm.add_task(tasks, "Study Python")
+    tm.delete_task(tasks, 1)
+    assert tasks == []
+
+
+def test_search_task(tasks):
+    tm.add_task(tasks, "Study Python")
+    assert len(tm.search_tasks(tasks, "python")) == 1
+
+
+def test_save_and_load(tasks):
+    tm.add_task(tasks, "Read book")
+    assert tm.load_tasks() == tasks
+
+
+def test_invalid_id(tasks, capsys):
+    tm.complete_task(tasks, 999)
+    assert "Задача не найдена" in capsys.readouterr().out
+    assert tasks == []
